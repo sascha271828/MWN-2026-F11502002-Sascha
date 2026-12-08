@@ -1,0 +1,5 @@
+tag,load_mbps,run,vi_model,ac,offered_mbps,throughput_mbps,tx_pkts,rx_pkts,mean_delay_ms,std_delay_ms,drop_queue,drop_lifetime,drop_retry,tx_frames,rx_frames,mean_frame_delay_ms,queue_pkts,uplink_pose,txop,ack_timeouts,access_pkts,mean_access_ms,std_access_ms,p99_delay_ms,p99_frame_delay_ms,p99_access_ms,rx_frames_10ms,rx_frames_15ms,rx_frames_30ms,rx_pkts_gen,drain_s
+smoke,6,1,xr,AC_VO,6.051840,6.053888,2955,2956,1.679068,1.349628,0,0,0,2955,2955,1.678845,500,0,default,0,2956,0.514183,0.800459,5.450000,5.450000,4.215000,2955,2955,2955,2955,1.000000
+smoke,6,1,xr,AC_VI,5.994880,6.006396,3257,3264,2.831268,1.951827,0,0,0,720,720,3.376029,500,0,default,0,3264,0.372327,0.579807,9.250000,9.950000,3.655000,713,720,720,3257,1.000000
+smoke,6,1,xr,AC_BE,5.826560,1.423360,2845,695,490.677963,13.730237,899,1276,0,2845,1000,407.998755,500,0,default,0,695,1.364578,2.779988,500.200000,500.150000,14.450000,0,0,0,1000,1.000000
+smoke,6,1,xr,AC_BK,5.961728,0.413696,2911,202,490.681751,13.809921,957,1798,0,2911,596,428.113909,500,0,default,0,202,2.800230,5.876612,500.200000,500.200000,30.840000,0,0,0,596,1.000000

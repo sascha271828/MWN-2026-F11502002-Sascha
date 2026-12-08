@@ -1,0 +1,14 @@
+date=2026-12-08T12:43:33+08:00
+ns3=3.48
+channel_access_manager_md5=f762e6c0309a638162d05321a1bf9a5a
+profile=release
+native_optimizations=ON
+compiler=c++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+host=Linux 7.3.6-200.fc44.x86_64 x86_64, 8 cores, jobs=8
+seed=1
+measTime=30
+drainTime=1 (a4check, pcap: 0)
+extra=
+runs=1
+trafficMeasTime=10
+wall_time_s=0

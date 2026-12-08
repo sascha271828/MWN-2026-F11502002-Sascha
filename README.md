@@ -81,9 +81,9 @@ have an LLM review it, and commit the feedback.
 - [Assignment Information](https://github.com/bmw-ece-ntust/multimedia-wireless-network?tab=readme-ov-file#final-project--your-modification)
 - Submissions:
   - [ ] [Final Report](final-project/report.md) — problem, related work, system model, ns-3 setup, baseline, your modification, results, limitations
-  - [ ] [Flowchart + source code](path to your src/) for the modification
-  - [ ] [Results vs. baseline](path to specific section in your report)
-  - [ ] [Rehearsal Presentation](path to recording + LLM feedback)
+  - [ ] [Flowchart](final-project/report.md#4-ns-3-setup) + [source code ns-3](final-project/src/edca-xr/), [analysis scripts](final-project/scripts/)
+  - [ ] [Results vs. baseline](final-project/report.md#7-results) — [all tables](final-project/results/factorial/factorial.md), [validation](final-project/results/validate/validate.md)
+  - [ ] [Rehearsal Presentation](path to recording + LLM feedback)  
   - [ ] Peer Review (during class)
 
 
