@@ -176,9 +176,10 @@ ln -s ~/projects/MWN-2026-F11502002-Sascha/final-project/src/edca-xr \
   ~/ns-allinone-3.48/ns-3.48/scratch/edca-xr
 cd final-project
 ./scripts/run.sh smoke                  # all 8 configurations, 3 loads, 2 s: code paths run
-./scripts/run.sh all                    # validate, traffic, a4check, pcap, factorial
+./scripts/run.sh all                    # validate, traffic, a4check, pcap, factorial, cfend
 python scripts/check_a4.py              # results/a4check/a4check.md, must say identical
 python scripts/verify_xr.py             # results/traffic/traffic.md
+python scripts/count_cfend.py           # results/cfend/cfend.md 
 python scripts/analyse_validate.py      # results/validate/validate.md
 python scripts/analyse_factorial.py     # results/factorial/
 ```
@@ -216,7 +217,7 @@ $$E\left[s + 36 \lceil s/476 \rceil\right] = \frac{x / 3}{8 \cdot 60 \cdot 2}, \
 
 for the mean eye buffer size $M$ by numerical integration and bisection (for example $M$ = 468 byte at 1.5 Mb/s, 1920 byte at 6 Mb/s, 9667 byte at 30 Mb/s per AC).
 
-**Verification of the source** ([results/traffic/traffic.md](results/traffic/traffic.md), AC_VI alone, every MSDU logged): eye buffer size and jitter pass a KS test against the model (p = 0.71 to 0.73 and 0.82), both eye buffers leave at the same instant in 1794 of 1794 frames, and the measured MSDU load is within 0.13 % of the target at 1.5, 6 and 30 Mb/s.
+**Verification of the source** ([results/traffic/traffic.md](results/traffic/traffic.md), AC_VI alone, every MSDU logged): eye buffer size and jitter pass a KS test against the model (p = 0.71 to 0.73 and 0.82), both eye buffers leave at the same instant in 1794 of 1794 frames, and the measured MSDU load is within 0.13 % of the target at 1.5, 6 and 30 Mb/s. The size histograms have spikes and gaps next to multiples of 476 byte (at 1.05 M for 1.5 Mb/s, at 1.0 M for 6 Mb/s). They are not outliers: a last fragment shorter than the 16 byte `XrHeader` is padded to 16 byte, so every eye buffer drawn 1 to 15 byte above a multiple of 476 byte is sent with the same size. The model in the figure and in the KS test is therefore passed through the same packetisation. The jitter is shown for one load, because the jitter stream draws the same numbers at every load.
 
 ![Eye buffer size and jitter against the model](results/traffic/xr_source.png)
 
@@ -264,64 +265,131 @@ Two findings of the ladder matter for the results:
 
 ## 7 Results
 
-TODO: work on precise interpretation
-
-All tables with confidence intervals are generated into [results/factorial/factorial.md](results/factorial/factorial.md), all numbers per configuration, load and AC into [results/factorial/summary.csv](results/factorial/summary.csv). The figures show the four cells (pose off/on × TXOP 0/default) side by side; inside a cell only the AC_VI model changes (blue solid: Poisson, orange dashed: XR).
+All tables with confidence intervals are in [results/factorial/factorial.md](results/factorial/factorial.md), all numbers per configuration, load and AC in [results/factorial/summary.csv](results/factorial/summary.csv) (10 runs of 30 s per point, mean ± 95 % CI, differences paired by run). In every figure, colour is the AC_VI traffic model (blue Poisson, orange XR), solid lines are pose off and dashed lines pose on, and the two columns are the two TXOP levels. "Below saturation" means loads at which AC_VI delivers at least 95 % of its frames within 10 ms in every configuration of a column: up to 4.5 Mb/s with TXOP 0 and up to 6 Mb/s with the default TXOP.
 
 ### 7.1 H1: throughput per AC
 
-![Throughput per AC, Poisson against XR, per cell](results/factorial/fig8_cells.png)
+![Throughput per AC, Poisson against XR, rows pose off / on, columns TXOP 0 / default](results/factorial/fig8_cells.png)
 
-The table "H1" gives the paired difference XR minus Poisson per AC and load.\
-*Expected:* no difference below the capacity (every AC carries its offer) and in overload (AC_VI backlogged in both cases); if any, then in the transition region (3.6 to 9 Mb/s), where AC_BE and AC_BK live on the capacity that AC_VO and AC_VI leave.
+**The shape of Fig. 8 does not depend on the traffic model.** In all four cells the Poisson and XR curves lie on top of each other below 3 Mb/s and in overload (from 12 Mb/s on the differences are at most 0.04 Mb/s with TXOP 0 and at most 0.09 Mb/s with the default TXOP). What changes Fig. 8 are the other two factors:
 
-TODO: compare with data
+| Overload (30 Mb/s), Poisson | AC_VO | AC_VI | AC_BE |
+| :--- | ---: | ---: | ---: |
+| pose off, TXOP 0 (A4 baseline) | 11.23 | 2.73 | 0.13 |
+| pose off, TXOP default | 9.79 | 5.08 | 0.01 |
+| pose on, TXOP 0 | 10.25 | 2.58 | 0.12 |
+| pose on, TXOP default | 7.99 | 5.41 | 0.01 |
+
+The default TXOP lets AC_VI send up to 15 frames per contention instead of 1 and nearly doubles its overload share, at the cost of AC_VO. The pose stream takes about 1 Mb/s (TXOP 0) to 1.8 Mb/s (TXOP default) from AC_VO at overload, although it offers only 3 × 100 × 96 byte = 0.23 Mb/s: its collisions and retries cost airtime (7.3).
+
+**In the transition region the traffic model matters, and the sign depends on the TXOP limit.** Table "H1", total of the four ACs, XR minus Poisson:
+
+| Load per AC | pose off, TXOP 0 | pose off, TXOP default | pose on, TXOP 0 | pose on, TXOP default |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | +0.01 | +0.14 | −0.23 | +0.23 |
+| 3.6 | −0.24 | +0.27 | −0.25 | +0.28 |
+| 4.5 | −0.26 | +0.36 | −0.26 | +0.31 |
+| 6 | −0.26 | +0.24 | −0.26 | +0.07 |
+
+Below the knee of AC_VI the difference falls entirely on AC_BE and AC_BK, the ACs that live on the capacity AC_VO and AC_VI leave over. Near the knee of AC_VI (7.5 to 9 Mb/s, with the pose stream already from 6 Mb/s) AC_VI itself loses 0.06 to 0.31 Mb/s with XR.
+
+The PCAP traces of `run.sh cfend` at 4.5 Mb/s ([results/cfend/cfend.md](results/cfend/cfend.md)) show why:
+
+| AC_VI per second (4.5 Mb/s, pose off) | Poisson | XR |
+| :--- | ---: | ---: |
+| MSDUs | 1044 | 1251 |
+| TXOPs with TXOP 0 (= MSDUs) | 1044 | 1251 |
+| TXOPs with the default TXOP | 529 | 136 |
+| Frames per TXOP with the default TXOP | 1.97 | 9.21 |
+| CF-End time with the default TXOP [ms per s] | 36.0 | 9.1 |
+
+1. **TXOP 0: XR needs more MSDUs.** At the same MSDU load XR sends 20 % more MSDUs at 4.5 Mb/s (40 % at 1.5 Mb/s) (partial last MSDU of every eye buffer, section 6.1), and every one contends and pays the PHY header, SIFS, ACK, AIFS and backoff. A rough estimate: 207 more MSDUs per second at about 140 µs of fixed cost each is 29 ms of channel time per second, worth 0.33 Mb/s of AC_BE frames (about 360 µs per 512 byte frame); measured 0.26 Mb/s. The estimate is an upper bound, because idle backoff slots are partly shared between the ACs.
+2. **Default TXOP: XR needs fewer TXOPs.** ns-3 ends every TXOP whose limit is not used up with a CF-End (68 µs with the SIFS before it). A Poisson MSDU travels with about one other MSDU per TXOP and pays half a CF-End, an XR eye buffer pair shares one TXOP and one CF-End among 9 frames. XR saves 27 ms of CF-End time per second on AC_VI (and 7 ms on AC_VO, whose TXOPs carry slightly more frames with XR), plus 393 contentions per second. This outweighs the extra MSDUs, and AC_BE and AC_BK gain.
+
+**H1 does not hold in the strict sense**, but the deviation is small (at most 0.38 Mb/s, below 3 % of the about 13.5 Mb/s the channel delivers) and it does not come from the burstiness as such: it comes from the number of MSDUs and of TXOPs that the same load needs.
 
 ### 7.2 H2: delay of AC_VI
 
-![AC_VI delay metrics per cell](results/factorial/vi.png)
+![AC_VI delay metrics, columns TXOP 0 / default](results/factorial/vi.png)
 
-Rows: mean and 99 % packet delay, share of frames within 10 ms, mean access delay. Table "H2" lists them with the frame delay and the access jitter.
+**Below saturation XR doubles the AC_VI delay, although its access is faster** (pose off):
 
-TODO: intepretation
+| Load | TXOP | Mean packet delay [ms] Poisson / XR | 99 % [ms] Poisson / XR | Mean access delay [ms] Poisson / XR |
+| ---: | :--- | ---: | ---: | ---: |
+| 1.5 | 0 | 0.31 / 0.61 | 1.03 / 1.84 | 0.33 / 0.30 |
+| 3 | 0 | 0.58 / 1.55 | 2.19 / 4.64 | 0.46 / 0.42 |
+| 4.5 | 0 | 1.16 / 3.11 | 4.93 / 8.95 | 0.56 / 0.53 |
+| 1.5 | default | 0.31 / 0.50 | 0.97 / 1.27 | 0.33 / 0.24 |
+| 3 | default | 0.52 / 1.01 | 1.71 / 2.54 | 0.44 / 0.28 |
+| 4.5 | default | 0.72 / 1.58 | 2.60 / 4.47 | 0.47 / 0.30 |
+
+The mean delay rises by a factor of 2.0 to 2.7 with TXOP 0 and 1.6 to 2.2 with the default TXOP, the 99 % delay by 1.8 to 2.1 and 1.3 to 1.7. The access delay of XR is lower in every case (shorter partial MSDUs, and with the default TXOP no AIFS and backoff inside a TXOP). The extra delay of XR is therefore queueing: the 2 × 4 to 7 MSDUs of an eye buffer pair arrive at once and wait for each other. The eye buffer (frame) delay is a little above the packet delay of XR (3.73 against 3.11 ms at 4.5 Mb/s, TXOP 0), because a frame waits for its last MSDU. With the pose stream the numbers are similar.
+
+**The knee moves.** Up to 4.5 Mb/s every configuration delivers at least 97.5 % of the eye buffers within 10 ms. At 6 Mb/s the configurations separate: with TXOP 0 and pose off 75 % of the Poisson frames but only 35 % of the XR eye buffers arrive within 10 ms, with the pose stream neither model meets the budget (AC_VI is already in overload, delay 250 to 310 ms), and with the default TXOP 98 to 100 % (Poisson) and 95 to 99 % (XR) do. From 7.5 Mb/s on at most 1 % of the frames arrive within 10 ms in any configuration. The default TXOP thus moves the knee of AC_VI from about 5 to about 7 Mb/s, and the pose stream moves it down by about 1 Mb/s with TXOP 0.
+
+**The second half of H2 does not hold.** Just below saturation the XR tail is longer, not shorter (6 Mb/s, TXOP 0, pose off: 99 % delay 47.9 against 33.5 ms). In overload both models are bounded by the 500 ms MSDU lifetime; their 99 % delays differ by less than 10 %.
+
+H2: **first half confirmed, second half rejected.**
 
 ### 7.3 H3: AC_VO and the pose stream
 
-![AC_VO delay metrics per cell](results/factorial/vo.png)
+![AC_VO delay metrics, columns TXOP 0 / default](results/factorial/vo.png)
 
-![Uplink pose stream, cells with pose on](results/factorial/pose.png)
+![Uplink pose stream, columns TXOP 0 / default](results/factorial/pose.png)
 
-Table "H3" gives the paired differences XR minus Poisson for AC_VO and the pose stream, and the absolute pose values per configuration.
+**TXOP 0: no effect of the traffic model.** Below 12 Mb/s XR changes the AC_VO mean delay by −0.10 to +0.003 ms and its 99 % delay by at most 0.15 ms where the difference is significant; for the pose stream the mean changes by at most 0.02 ms and the 99 % delay by at most 0.08 ms. Some of these differences are significant thanks to the paired runs, but all are below a tenth of the delay itself. This is the A4 finding, now with real contention: an AC_VI burst can delay AC_VO by at most one frame, because with TXOP 0 every MSDU of the burst contends again.
 
-TODO: intepretation
+**Default TXOP: AC_VO and the pose stream pay for the XR bursts.** From 1.5 to 6 Mb/s XR raises the AC_VO mean delay by 0.03 to 0.55 ms and its 99 % delay by 0.3 to 1.6 ms (one exception: −0.65 ms at 6 Mb/s with pose on), and from 1.5 to 12 Mb/s the pose delay by 0.03 to 0.54 ms (mean) and 0.3 to 2.7 ms (99 %). A TXOP of AC_VI now carries 9 frames on average instead of 2 (7.1), about 2.4 ms during which AC_VO cannot access the channel.
+
+**The pose budget is broken by the TXOP, not by the traffic model.** With TXOP 0 the 99 % pose delay stays at or below 2.7 ms at every load. With the default TXOP it is 4.4 (Poisson) and 6.1 ms (XR) at 4.5 Mb/s, 11.7 and 12.5 ms at 6 Mb/s and 22 to 25 ms from 7.5 Mb/s on, above the 10 ms that TR 26.926 expects for the pose uplink. Collisions grow with the load: from 0.06 ACK timeouts per pose MPDU at 1.5 Mb/s to 0.66 (TXOP 0) and 0.81 (TXOP default) at 30 Mb/s. Almost every pose packet still arrives (loss at most 0.12 %): the retries cost delay and AC_VO airtime, not packets.
+
+H3: **confirmed for TXOP 0, rejected for the default TXOP.**
 
 ### 7.4 H4: frame loss against packet loss
 
-Table "H4" lists the packet and frame loss of AC_VI from 9 Mb/s on. With Poisson a frame is a packet, so both must be equal (a check of the drain, section 6.4). With XR an eye buffer of 4 to 21 MSDUs is lost when any of its MSDUs is lost.
+Loss of AC_VI with XR (table "H4"); with Poisson the packet and the frame loss are identical in every configuration, as they must be:
 
-TODO: interpretation
+| Load | Configuration | Packet loss | Eye buffer loss | Ratio |
+| ---: | :--- | ---: | ---: | ---: |
+| 9 | pose off, TXOP 0 | 0.537 | 0.713 | 1.33 |
+| 9 | pose off, TXOP default | 0.365 | 0.456 | 1.25 |
+| 9 | pose on, TXOP 0 | 0.624 | 0.798 | 1.28 |
+| 9 | pose on, TXOP default | 0.430 | 0.511 | 1.19 |
+| 12 | pose off, TXOP 0 | 0.784 | 0.949 | 1.21 |
+| 30 | pose off, TXOP 0 | 0.911 | 1.000 | 1.10 |
+| 30 | pose off, TXOP default | 0.834 | 0.967 | 1.16 |
+
+The eye buffer loss is higher than the packet loss everywhere, but much less than independent packet losses would give. At 9 Mb/s an eye buffer has about 6.6 MSDUs; with a packet loss of 0.54 and independent losses it would arrive complete with probability $0.46^{6.6} \approx 0.006$, a loss of 99 %, against 71 % measured. The losses are clustered: the MSDUs of one eye buffer sit next to each other in the AP queue and are dropped together, by the full queue (tail drop) or by the lifetime.
+
+H4: **confirmed**, with a ratio of 1.1 to 1.3 instead of "much higher". In overload the question is anyway academic: from 7.5 Mb/s on no eye buffer arrives within 10 ms.
 
 ### 7.5 H5 and the factor effects
 
-Table "Factor effects" gives, at 3, 6, 9 and 30 Mb/s, the main effect of each factor and the three two factor interactions for the key metrics, paired by run. H5 is the interaction AC_VI model × TXOP on the AC_VI delay and frames within 10 ms, and the TXOP main effect on AC_VO and the pose stream.
+Table "Factor effects" (paired by run) gives the main effect of each factor and the three two factor interactions.
 
-TODO: interpretation
+**H5: the default TXOP helps XR more than Poisson.** The interaction AC_VI model × TXOP is −0.53 ± 0.08 ms on the AC_VI mean delay and −1.76 ± 0.28 ms on its 99 % delay at 3 Mb/s, and +0.19 ± 0.02 on the share of eye buffers within 10 ms at 6 Mb/s: the TXOP removes the contention between the MSDUs of an eye buffer pair, which Poisson traffic hardly has. The price is paid by AC_VO: the same interaction is +0.14 ms (3 Mb/s) and +0.51 ms (6 Mb/s) on the AC_VO mean delay and +1.09 ms on its 99 % delay at 3 Mb/s. H5: **confirmed.**
+
+**Ranking of the factors.** The TXOP limit is the strongest factor for almost every metric: +2.6 Mb/s for AC_VI at overload, −145 ms AC_VI mean delay and +0.71 frames within 10 ms at 6 Mb/s, +1.0 ms AC_VO mean delay at 6 Mb/s. At light load it costs capacity: −0.29 Mb/s of AC_BK at 3 Mb/s, the CF-End frames of 7.1. The pose stream is second: it costs AC_BK 0.50 Mb/s at 3 Mb/s and AC_BE 0.58 Mb/s at 6 Mb/s, and adds 137 ms to the AC_VI mean delay at 6 Mb/s, where it pushes AC_VI over its knee. The traffic model is the weakest factor on throughput (at most 0.11 Mb/s as main effect) but doubles the AC_VI delay below saturation (+0.75 ms mean, +1.6 ms 99 % at 3 Mb/s).
 
 ### 7.6 Delay distributions
 
 ![Delay CCDF at 6 Mb/s per AC](results/factorial/ccdf_load_6.png)
 
-CCDFs at 3, 6 and 9 Mb/s per AC (`ccdf_load_<x>.png`), all runs pooled: AC_VI frame delay with the 10 ms budget, AC_VO and pose packet delay.
+CCDFs at 3, 6 and 9 Mb/s (`ccdf_load_<x>.png`), all runs pooled, on a logarithmic delay axis shared by the two TXOP columns. At 6 Mb/s the figure shows the findings of 7.2 and 7.3 in one place: the XR eye buffer delay is shifted to the right of the Poisson packet delay in every configuration; with TXOP 0 and pose on AC_VI is in overload (300 to 400 ms); with the default TXOP the AC_VO and pose curves move to the right, and the pose curves cross the 10 ms budget at about 2 to 3 % with either traffic model.
 
 ### 7.7 Verdict
 
 | # | Hypothesis | Verdict |
 | :-- | :--- | :--- |
-| H1 | Throughput per AC does not change |  |
-| H2 | AC_VI delay grows with the burst at low load, shorter tail near saturation |  |
-| H3 | AC_VO and pose not affected |  |
-| H4 | Frame loss much higher than packet loss in overload |  |
-| H5 | TXOP helps XR more than Poisson, at the cost of AC_VO and pose |  |
+| H1 | Throughput per AC does not change | **Partly rejected.** Same shape of Fig. 8 and same overload values; in the transition region AC_BE and AC_BK lose up to 0.26 Mb/s (TXOP 0) or gain up to 0.38 Mb/s (TXOP default), because XR needs more MSDUs but fewer TXOPs |
+| H2 | AC_VI delay grows with the burst at low load, shorter tail near saturation | **First half confirmed** (mean ×2.0 to 2.7, queueing and not access), **second half rejected** (longer tail just below saturation) |
+| H3 | AC_VO and pose not affected | **Confirmed for TXOP 0** (below 0.15 ms), **rejected for the default TXOP** (up to +1.6 ms AC_VO, +2.7 ms pose at the 99 % level) |
+| H4 | Frame loss much higher than packet loss in overload | **Confirmed**, ratio 1.1 to 1.3: losses cluster in whole eye buffers |
+| H5 | TXOP helps XR more than Poisson, at the cost of AC_VO and pose | **Confirmed** (interaction −1.8 ms on the AC_VI 99 % delay, +1.1 ms on the AC_VO 99 % delay at 3 Mb/s) |
+
+---
+
+
 
 
 ## 8 Limitations
@@ -338,13 +406,19 @@ The partial last MSDU costs up to 19 % more airtime at low load; burstiness and 
 7. **TXOP defaults of IEEE 802.11-2020**, not of the 2003 draft that [P1] simulated; the CF-End is ns-3 behaviour that the paper's simulator may not have had.
 8. **Carried over from A4**: the remaining differences to Fig. 8 (AC_VO/AC_VI split at overload, AC_BK at 3.6 to 4.5 Mb/s), queue size, lifetime and retry limit not reported in [P1], one simulator.
 9.  **Resolution of the quantiles**: 50 µs for packet and frame delay, 5 µs for access delay.
-
+10. **Access delay in overload.** Above saturation most AC_VI MSDUs leave the queue by lifetime expiry, and ns-3 removes expired MSDUs only when it next accesses the queue. The instant at which an MSDU reaches the head of the queue is then not well defined, and the access delay (lowest row of `vi.png`) is interpreted only below saturation.
+11. **CF-End.** The capacity results of the default TXOP depend on the TXOP truncation of ns-3 (a CF-End after every TXOP that does not use its limit). A simulator or device without it would show a smaller light load cost of the TXOP and a smaller advantage of XR with the default TXOP (7.1).
 
 ## 9 Conclusion
 
-TODO: after full intepretation
 
-The XR source follows the TR 26.926 model and offers the same MSDU load as the Poisson source it replaces; the final project program reproduces A4 bit for bit; access delay, TXOP and collisions in ns-3 agree with hand calculations in the simplest cases; and the comparison carries one known confound, the extra airtime of the partial MSDUs at low load.
+Replacing the Poisson source of AC_VI by the 3GPP XR split rendering model at the same mean load does not change how EDCA prioritises: the ACs lose throughput in the same order and at the same loads as in Fig. 8, and with one frame per TXOP AC_VO and the pose stream do not notice the bursts at all. The XR stream pays for its burstiness itself: its eye buffers queue behind their own MSDUs, which doubles its delay below saturation and moves its 10 ms knee to a lower load.
+
+The interesting effects come from the interplay with the TXOP limit. With the default TXOP a whole eye buffer pair is sent in one TXOP: that is good for XR (shorter delay, fewer TXOPs and CF-End frames, more capacity left for AC_BE and AC_BK) but bad for AC_VO and the pose stream, which now wait for TXOPs of several milliseconds. The pose stream then misses its 10 ms budget from 6 Mb/s per AC on, with either traffic model. For an XR deployment on EDCA this means that the TXOP limit of AC_VI is a trade-off between the downlink video and the uplink pose, and that the default limit favours the video.
+
+The XR source follows the TR 26.926 model and offers the same MSDU load as the Poisson source; the final project program reproduces A4 bit for bit (also on the optimized build used for the factorial, 7200 of 7200 values); and the new mechanisms (immediate access, TXOP with CF-End, collisions and capture, TXOP saving for one XR stream) agree with hand calculations. The comparison carries one known confound: at the same MSDU load the packetised XR stream needs more MSDUs than the Poisson stream (40 % more at 1.5 Mb/s, 20 % at 4.5 Mb/s).
+
+**Outlook.** A shorter TXOP limit for AC_VI (for example one eye buffer, about 2 ms), or the pose stream on its own higher priority, would show whether the trade-off can be shifted; a modern PHY with aggregation would remove most of the per MSDU cost that drives H1.
 
 
 ## References
@@ -384,3 +458,6 @@ IEEE Std 802.11-2020, Table 9-155 (default EDCA parameter set, TXOP limits) and 
 | [results/validate/](results/validate/) | Validation ladder |
 | [results/pcap/](results/pcap/) | AP trace: XR, pose on, TXOP default, 6 Mb/s (Wireshark: CF-End is `wlan.fc.type_subtype == 0x001e`) |
 | [results/factorial/](results/factorial/) | Main results |
+| [scripts/count_cfend.py](scripts/count_cfend.py) | TXOPs and CF-End frames per AC from the `cfend` traces |
+| [results/cfend/](results/cfend/) | AP traces at 4.5 Mb/s: Poisson and XR, TXOP 0 and default (`cfend.md`) |
+

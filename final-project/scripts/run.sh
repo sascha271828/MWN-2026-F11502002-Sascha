@@ -15,9 +15,12 @@
 #   a4check    the new program with A4 arguments, compared with the A4 raw
 #              results by scripts/check_a4.py (must be identical)
 #   pcap       PCAP trace of the AP for Wireshark: xr, pose on, TXOP default
+#   cfend      PCAP traces of the AP at 4.5 Mb/s, pose off, {poisson, xr} x
+#              {TXOP 0, default}: frames per TXOP and CF-End frames per AC
+#              (scripts/count_cfend.py)
 #   smoke      every factorial configuration at a few loads, one run, short
 #              window: checks that all code paths run (not for results)
-#   all        validate traffic a4check pcap factorial
+#   all        validate traffic a4check pcap cfend factorial
 #
 # Environment variables (all optional):
 #   NS3_DIR      ns-3 root, default ~/ns-allinone-3.48/ns-3.48
@@ -39,7 +42,7 @@
 # files are skipped. Delete a file (or the folder) to repeat a point.
 set -euo pipefail
 
-EXPERIMENT="${1:?usage: run.sh factorial|validate|traffic|a4check|pcap|smoke|all [results-root]}"
+EXPERIMENT="${1:?usage: run.sh factorial|validate|traffic|a4check|pcap|cfend|smoke|all [results-root]}"
 NS3_DIR="${NS3_DIR:-$HOME/ns-allinone-3.48/ns-3.48}"
 RUNS="${RUNS:-1 2 3 4 5 6 7 8 9 10}"
 LOADS="${LOADS:-1.5 3 3.6 4.2 4.5 6 7.5 9 12 15 18 30}"
@@ -132,6 +135,15 @@ jobs_pcap() {
          "--viModel=xr --uplinkPose=true --defaultTxop=true --pcapPrefix=$ROOT/pcap/edca-xr-load6"
 }
 
+jobs_cfend() {
+    for vi in $VI_MODELS; do
+        for txop in $TXOP; do
+            echo "cfend/raw/${vi}_txop${txop} --tag=cfend --load=4.5 --run=1 --warmup=1 --measTime=1" \
+                 "--drainTime=0 $(factor_args "$vi" 0 "$txop") --pcapPrefix=$ROOT/cfend/${vi}_txop${txop}"
+        done
+    done
+}
+
 jobs_smoke() {
     for load in $SMOKE_LOADS; do
         for vi in $VI_MODELS; do
@@ -147,8 +159,8 @@ jobs_smoke() {
 }
 
 case "$EXPERIMENT" in
-    factorial|validate|traffic|a4check|pcap|smoke) EXPERIMENTS="$EXPERIMENT" ;;
-    all) EXPERIMENTS="validate traffic a4check pcap factorial" ;;
+    factorial|validate|traffic|a4check|pcap|cfend|smoke) EXPERIMENTS="$EXPERIMENT" ;;
+    all) EXPERIMENTS="validate traffic a4check pcap cfend factorial" ;;
     *) echo "unknown experiment: $EXPERIMENT" >&2; exit 1 ;;
 esac
 
@@ -200,6 +212,7 @@ for exp in $EXPERIMENTS; do
             traffic)   echo "runs=1"; echo "trafficMeasTime=10" ;;
             a4check)   echo "runs=1 2"; echo "loads=3.6 30" ;;
             pcap)      echo "runs=1"; echo "warmup=0.2"; echo "pcapMeasTime=0.5" ;;
+            cfend)     echo "runs=1"; echo "load=4.5"; echo "warmup=1"; echo "cfendMeasTime=1" ;;
             smoke)     echo "runs=1"; echo "loads=$SMOKE_LOADS"; echo "smokeMeasTime=$SMOKE_MEAS" ;;
         esac
     } > "$ROOT/$exp/sweep.txt"

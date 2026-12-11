@@ -5,9 +5,10 @@ on the 12 load points of Fig. 8 (scripts/run.sh factorial).
 Writes to <results>:
   summary.csv            mean and 95 % CI of every metric, per configuration, load, row
   factorial.md           all tables (hypotheses H1 to H4, factor effects, checks)
-  fig8_cells.png         throughput per AC, Poisson against XR, one panel per cell
-  vi.png, vo.png         delay metrics of AC_VI and AC_VO, one column per cell
-  pose.png               uplink pose stream (cells with pose on)
+  fig8_cells.png         throughput per AC, Poisson against XR, 2 x 2 grid (pose x TXOP)
+  vi.png, vo.png         delay metrics of AC_VI and AC_VO, one column per TXOP level,
+                         Poisson / XR (colour) x pose off / on (line style) in every panel
+  pose.png               uplink pose stream (pose on), one column per TXOP level
   ccdf_load_<x>.png      delay CCDFs at the loads with delay histograms
 
 A "cell" is one combination of the two factors that are not the traffic
@@ -290,102 +291,131 @@ def series(idx, rows, cfg, ac, metric, scale=1.0):
     return xs, ys, hs
 
 
+TXOPS = ("0", "default")
+TXOP_TITLE = {"0": "TXOP limit 0", "default": "TXOP limit default (AC_VO 2.08 ms, AC_VI 4.10 ms)"}
+POSE_LS = {0: "-", 1: "--"}
+POSE_NAME = {0: "pose off", 1: "pose on"}
+
+
+def line_style(vi, pose):
+    """colour and marker: traffic model; line style and hollow marker: pose on"""
+    st = VI_STYLE[vi]
+    return dict(color=st["color"], ls=POSE_LS[pose], marker=st["marker"], ms=5, lw=1.8,
+                mfc="white" if pose else st["color"], mec=st["color"],
+                label=f"{st['label']}, {POSE_NAME[pose]}")
+
+
 def fig_fig8(idx, rows, path):
-    fig, axes = plt.subplots(1, 4, figsize=(15, 3.9), sharey=True)
-    for ax, cell in zip(axes, CELLS):
-        for ac in ACS:
-            for vi in ("poisson", "xr"):
-                xs, ys, hs = series(idx, rows, cell_cfg(vi, cell), ac, "throughput_mbps")
-                ax.errorbar(xs, ys, yerr=hs, color=COLOR[ac], marker=MARKER[ac], ms=5,
-                            ls=VI_STYLE[vi]["ls"], lw=1.6, capsize=2,
-                            mfc="white" if vi == "xr" else COLOR[ac],
-                            label=f"{ac}, {VI_STYLE[vi]['label']}")
-        ax.set_title(CELL_TITLE[cell], fontsize=10, color=INK)
-        ax.set_xlabel("offered traffic per AC [Mb/s]")
-        style_axes(ax)
-    axes[0].set_ylabel("throughput per AC [Mb/s]")
-    axes[0].legend(frameon=False, fontsize=7, ncol=2, loc="upper left")
-    fig.tight_layout()
+    """2 x 2 grid: rows pose off / on, columns TXOP 0 / default"""
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7.6), sharex=True, sharey=True)
+    for i, pose in enumerate((0, 1)):
+        for j, txop in enumerate(TXOPS):
+            ax = axes[i][j]
+            cell = (pose, txop)
+            for ac in ACS:
+                for vi in ("poisson", "xr"):
+                    xs, ys, hs = series(idx, rows, cell_cfg(vi, cell), ac, "throughput_mbps")
+                    ax.errorbar(xs, ys, yerr=hs, color=COLOR[ac], marker=MARKER[ac], ms=5,
+                                ls="-" if vi == "poisson" else "--", lw=1.6, capsize=2,
+                                mfc="white" if vi == "xr" else COLOR[ac],
+                                label=f"{ac}, {VI_STYLE[vi]['label']}")
+            if i == 0:
+                ax.set_title(TXOP_TITLE[txop], fontsize=10, color=INK)
+            if j == 0:
+                ax.set_ylabel(f"{POSE_NAME[pose]}\nthroughput per AC [Mb/s]")
+            if i == 1:
+                ax.set_xlabel("offered traffic per AC [Mb/s]")
+            style_axes(ax)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, fontsize=8)
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     fig.savefig(path, dpi=300)
     plt.close(fig)
     print(f"wrote {os.path.relpath(path)}")
 
 
-def fig_cells(idx, rows, path, ac, panels, cells=CELLS):
-    """rows of panels (metric, ylabel, log, scale), one column per cell"""
-    fig, axes = plt.subplots(len(panels), len(cells), figsize=(3.7 * len(cells), 2.7 * len(panels)),
+def fig_cells(idx, rows, path, ac, panels, poses=(0, 1)):
+    """rows of panels (metric, ylabel, log, scale), one column per TXOP level,
+    in every panel the traffic models x pose levels"""
+    fig, axes = plt.subplots(len(panels), 2, figsize=(11, 2.9 * len(panels) + 0.6),
                              sharex=True, sharey="row", squeeze=False)
     for i, (metric, ylabel, log, scale) in enumerate(panels):
-        for j, cell in enumerate(cells):
+        for j, txop in enumerate(TXOPS):
             ax = axes[i][j]
-            for vi in ("poisson", "xr"):
-                st = VI_STYLE[vi]
-                xs, ys, hs = series(idx, rows, cell_cfg(vi, cell), ac, metric, scale)
-                if not xs:
-                    continue
-                # on a log axis a symmetric interval can reach below zero: the
-                # lower whisker is cut at 10 % of the mean (only with few runs)
-                lo = [min(h, 0.9 * y) for y, h in zip(ys, hs)] if log else hs
-                ax.errorbar(xs, ys, yerr=[lo, hs], color=st["color"], ls=st["ls"],
-                            marker=st["marker"], ms=5, lw=1.8, capsize=2, label=st["label"])
+            for pose in poses:
+                for vi in ("poisson", "xr"):
+                    xs, ys, hs = series(idx, rows, cell_cfg(vi, (pose, txop)), ac, metric, scale)
+                    if not xs:
+                        continue
+                    # on a log axis a symmetric interval can reach below zero: the
+                    # lower whisker is cut at 10 % of the mean (only with few runs)
+                    lo = [min(h, 0.9 * y) for y, h in zip(ys, hs)] if log else hs
+                    ax.errorbar(xs, ys, yerr=[lo, hs], capsize=2, **line_style(vi, pose))
             if log:
                 ax.set_yscale("log")
             if metric.startswith("frames_in") or metric == "pkt_loss":
                 ax.set_ylim(-0.03, 1.03)
+            if metric.endswith("delay_ms") and ac in ("AC_VI", "UL_POSE") and "frames" not in metric:
+                ax.axhline(10, color=MUTED, lw=1, ls=":")
             ax.set_xscale("log")
             ax.set_xticks(XTICKS)
             ax.set_xticklabels([f"{x:g}" for x in XTICKS])
             ax.minorticks_off() if not log else None
             if i == 0:
-                ax.set_title(CELL_TITLE[cell], fontsize=10, color=INK)
+                ax.set_title(TXOP_TITLE[txop], fontsize=10, color=INK)
             if j == 0:
                 ax.set_ylabel(ylabel, fontsize=9)
             if i == len(panels) - 1:
                 ax.set_xlabel("offered traffic per AC [Mb/s]")
             style_axes(ax)
-    axes[0][0].legend(frameon=False, fontsize=8)
-    fig.suptitle(ac if ac != "UL_POSE" else "uplink pose stream (AC_VO of the stations)",
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    title = ac if ac != "UL_POSE" else "uplink pose stream (AC_VO of the stations)"
+    fig.suptitle(title + ("   (dotted: 10 ms)" if ac in ("AC_VI", "UL_POSE") else ""),
                  fontsize=11, color=INK, x=0.01, ha="left")
-    fig.tight_layout()
+    fig.legend(handles, labels, loc="upper right", ncol=len(handles), frameon=False, fontsize=8)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.3 / (2.9 * len(panels) + 0.6)))
     fig.savefig(path, dpi=300)
     plt.close(fig)
     print(f"wrote {os.path.relpath(path)}")
 
 
 def fig_ccdf(hist, load, path):
-    panels = [("AC_VI", "frame", "AC_VI frame (eye buffer) delay"),
-              ("AC_VO", "packet", "AC_VO packet delay"),
-              ("UL_POSE", "packet", "pose packet delay")]
-    fig, axes = plt.subplots(len(panels), len(CELLS), figsize=(14.8, 8.4), squeeze=False)
+    """rows: AC_VI frame, AC_VO packet, pose packet delay; columns: TXOP level;
+    log delay axis shared by every panel of a row"""
+    panels = [("AC_VI", "frame", "AC_VI frame (eye buffer)"),
+              ("AC_VO", "packet", "AC_VO packet"),
+              ("UL_POSE", "packet", "pose packet")]
+    fig, axes = plt.subplots(len(panels), 2, figsize=(11, 9.2), sharex="row", sharey=True,
+                             squeeze=False)
     for i, (ac, kind, title) in enumerate(panels):
-        for j, cell in enumerate(CELLS):
+        for j, txop in enumerate(TXOPS):
             ax = axes[i][j]
-            for vi in ("poisson", "xr"):
-                h = hist.get((cell_cfg(vi, cell), load, ac, kind))
-                if not h:
-                    continue
-                pts = ccdf(h)
-                st = VI_STYLE[vi]
-                ax.step([p[0] for p in pts], [max(p[1], 1e-6) for p in pts], where="post",
-                        color=st["color"], ls=st["ls"], lw=1.8, label=st["label"])
-            if ac == "UL_POSE" and not cell[0]:
-                ax.text(0.5, 0.5, "no pose stream", transform=ax.transAxes, ha="center",
-                        color=MUTED, fontsize=9)
+            for pose in (0, 1):
+                for vi in ("poisson", "xr"):
+                    h = hist.get((cell_cfg(vi, (pose, txop)), load, ac, kind))
+                    if not h:
+                        continue
+                    pts = ccdf(h)
+                    st = line_style(vi, pose)
+                    ax.step([p[0] for p in pts], [max(p[1], 1e-6) for p in pts], where="post",
+                            color=st["color"], ls=st["ls"], lw=1.8, label=st["label"])
+            ax.set_xscale("log")
             ax.set_yscale("log")
-            ax.set_ylim(1e-5, 1.2)
-            if ac == "AC_VI":
+            ax.set_ylim(1e-5, 1.5)
+            if ac in ("AC_VI", "UL_POSE"):
                 ax.axvline(10, color=MUTED, lw=1, ls=":")
             if i == 0:
-                ax.set_title(CELL_TITLE[cell], fontsize=10, color=INK)
+                ax.set_title(TXOP_TITLE[txop], fontsize=10, color=INK)
             if j == 0:
-                ax.set_ylabel(f"P(delay > x)\n{title}", fontsize=8)
-            if i == len(panels) - 1:
-                ax.set_xlabel("delay x [ms]")
+                ax.set_ylabel(f"{title}\nP(delay > x)", fontsize=9)
+            ax.set_xlabel("delay x [ms]")
             style_axes(ax)
-    axes[0][0].legend(frameon=False, fontsize=8)
+    handles, labels = axes[0][0].get_legend_handles_labels()
     fig.suptitle(f"Delay CCDF at {load:g} Mb/s per AC, all runs pooled (dotted: 10 ms budget)",
                  fontsize=11, color=INK, x=0.01, ha="left")
-    fig.tight_layout()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.965), ncol=4,
+               frameon=False, fontsize=8)
+    fig.tight_layout(rect=(0, 0, 1, 0.955))
     fig.savefig(path, dpi=300)
     plt.close(fig)
     print(f"wrote {os.path.relpath(path)}")
@@ -427,7 +457,7 @@ def main():
               [("mean_delay_ms", "mean delay [ms]", False, 1),
                ("p99_delay_ms", "99 % delay [ms]", False, 1),
                ("timeouts_per_mpdu", "ACK timeouts per MPDU", False, 1)],
-              cells=[c for c in CELLS if c[0]])
+              poses=(1,))
     hist = read_delay(args.results, kinds=("packet", "frame"))
     for load in sorted({k[1] for k in hist}):
         fig_ccdf(hist, load, os.path.join(args.results, f"ccdf_load_{load:g}.png"))

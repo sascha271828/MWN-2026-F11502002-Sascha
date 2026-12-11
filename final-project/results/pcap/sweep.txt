@@ -1,4 +1,4 @@
-date=2026-12-08T12:43:33+08:00
+date=2026-12-11T15:16:16+08:00
 ns3=3.48
 channel_access_manager_md5=f762e6c0309a638162d05321a1bf9a5a
 profile=release
@@ -12,4 +12,4 @@ extra=
 runs=1
 warmup=0.2
 pcapMeasTime=0.5
-wall_time_s=0
+wall_time_s=2

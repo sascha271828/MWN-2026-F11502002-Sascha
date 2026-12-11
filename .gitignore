@@ -1,6 +1,7 @@
 .venv/
 A2-ns3-setup/results/*/*.pcap
 A2-ns3-setup/results/*/*.csv
+final-project/results/cfend/*.pcap
 
 
 # Byte-compiled / optimized / DLL files

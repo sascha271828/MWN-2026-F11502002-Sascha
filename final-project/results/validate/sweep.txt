@@ -1,4 +1,4 @@
-date=2026-12-08T12:43:33+08:00
+date=2026-12-11T15:10:07+08:00
 ns3=3.48
 channel_access_manager_md5=f762e6c0309a638162d05321a1bf9a5a
 profile=release
@@ -10,4 +10,4 @@ measTime=30
 drainTime=1 (a4check, pcap: 0)
 extra=
 runs=1 2 3 4 5
-wall_time_s=0
+wall_time_s=292

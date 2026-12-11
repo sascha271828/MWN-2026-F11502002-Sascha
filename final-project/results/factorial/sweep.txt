@@ -1,4 +1,4 @@
-date=2026-12-08T12:43:33+08:00
+date=2026-12-11T15:16:18+08:00
 ns3=3.48
 channel_access_manager_md5=f762e6c0309a638162d05321a1bf9a5a
 profile=release
@@ -13,4 +13,4 @@ runs=1 2 3 4 5 6 7 8 9 10
 loads=1.5 3 3.6 4.2 4.5 6 7.5 9 12 15 18 30
 delayLoads=3 6 9
 factors: vi={poisson xr} pose={0 1} txop={0 default}
-wall_time_s=5286
+wall_time_s=1

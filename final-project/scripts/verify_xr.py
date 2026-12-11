@@ -137,7 +137,7 @@ def analyse(arrivals, load):
     cont = SIFS + 2 * SLOT + 3.5 * SLOT
     air_xr_c = (np.mean([t_data(b) + SIFS + T_ACK for b in msdu_sizes]) + cont) / (8 * mean_msdu)
     air_po_c = (t_data(MSDU) + SIFS + T_ACK + cont) / (8 * MSDU)
-    return dict(load=load, target_unit=target_unit, m=m, sizes=sizes, model=model, ks=ks,
+    return dict(load=load, target_unit=target_unit, m=m, sizes=sizes, model=model, ks=ks, sent=sent,
                 n_units=len(sizes), mean_n=np.mean(n_msdu), partial=np.mean(partial),
                 pair_ok=pair_ok, pair_n=pair_n, jit=jit, jmodel=jmodel, ks_j=ks_j,
                 mean_msdu=mean_msdu, msdu_full=np.mean(msdu_sizes == MSDU),
@@ -203,23 +203,31 @@ def main():
 
     fig, axes = plt.subplots(1, len(out) + 1, figsize=(3.6 * (len(out) + 1), 3.0))
     for ax, r in zip(axes, out):
-        x = r["sizes"] / r["m"]
-        ax.hist(x, bins=40, density=True, color="#eb6834", alpha=0.55, label="ns-3")
-        xs = np.linspace(0.45, 1.55, 300)
-        ax.plot(xs, r["model"].pdf(xs * r["m"]) * r["m"], color=INK, lw=1.2, label="model")
-        ax.set_title(f"{r['load']:g} Mb/s per AC, M = {r['m']:.0f} B", fontsize=9, color=INK)
+        # the model is drawn after the same packetisation as in ns-3 (rounding,
+        # 16 byte padding of a too short last fragment): the spikes and gaps
+        # next to multiples of 476 byte are part of the model, not outliers
+        bins = np.linspace(0.45, 1.55, 89)
+        ax.hist(r["sizes"] / r["m"], bins=bins, density=True, color="#eb6834", alpha=0.55,
+                label=f"ns-3 (n = {r['n_units']})")
+        ax.hist(r["sent"] / r["m"], bins=bins, density=True, histtype="step", color=INK, lw=1.0,
+                label="model, packetised")
+        ax.set_title(f"{r['load']:g} Mb/s per AC, M = {r['m']:.0f} B, KS p = {r['ks'].pvalue:.2f}",
+                     fontsize=9, color=INK)
         ax.set_xlabel("eye buffer size / M")
+        ax.set_xlim(0.6, 1.4)
         style_axes(ax)
     axes[0].set_ylabel("density")
     axes[0].legend(frameon=False, fontsize=8)
     ax = axes[-1]
-    jit = np.concatenate([r["jit"] for r in out])
-    ax.hist(jit, bins=40, density=True, color="#2a78d6", alpha=0.55, label="ns-3")
+    # the jitter stream draws the same numbers at every load: one load is shown
+    r = out[0]
+    ax.hist(r["jit"], bins=24, range=(-4.5, 4.5), density=True, color="#2a78d6", alpha=0.55,
+            label=f"ns-3 (n = {len(r['jit'])})")
     xs = np.linspace(-4.5, 4.5, 300)
-    ax.plot(xs, out[0]["jmodel"].pdf(xs), color=INK, lw=1.2, label="model")
-    ax.set_title("jitter, all loads", fontsize=9, color=INK)
+    ax.plot(xs, r["jmodel"].pdf(xs), color=INK, lw=1.2, label="model")
+    ax.set_title(f"jitter, KS p = {r['ks_j'].pvalue:.2f}", fontsize=9, color=INK)
     ax.set_xlabel("jitter [ms]")
-    ax.legend(frameon=False, fontsize=8)
+    ax.legend(frameon=False, fontsize=8, loc="lower center")
     style_axes(ax)
     fig.tight_layout()
     path = os.path.join(args.results, "xr_source.png")
