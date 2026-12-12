@@ -1,0 +1,5 @@
+tag,load_mbps,run,vi_model,ac,offered_mbps,throughput_mbps,tx_pkts,rx_pkts,mean_delay_ms,std_delay_ms,drop_queue,drop_lifetime,drop_retry,tx_frames,rx_frames,mean_frame_delay_ms,queue_pkts,uplink_pose,txop,ack_timeouts,access_pkts,mean_access_ms,std_access_ms,p99_delay_ms,p99_frame_delay_ms,p99_access_ms,rx_frames_10ms,rx_frames_15ms,rx_frames_30ms,rx_pkts_gen,drain_s
+factorial,12,59,poisson,AC_VO,12.064631,9.593515,88364,70265,210.344987,18.491881,18107,0,0,88364,70257,210.397263,500,0,default,0,70265,0.426957,0.842383,253.700000,253.700000,4.415000,0,0,0,70257,1.000000
+factorial,12,59,poisson,AC_VI,12.038417,5.287936,88172,38730,383.430317,45.072389,49280,162,0,88172,38730,383.142078,500,0,default,0,38730,0.765977,2.727087,489.450000,489.450000,15.890000,0,0,0,38730,1.000000
+factorial,12,59,poisson,AC_BE,12.040329,0.011742,88186,86,367.766428,125.123755,70535,17565,0,88186,498,476.221108,500,0,default,0,86,51.662332,82.078857,500.150000,500.200000,412.805000,0,0,0,498,1.000000
+factorial,12,59,poisson,AC_BK,12.025856,0.000000,88080,0,0.000000,0.000000,88080,0,0,88080,0,0.000000,500,0,default,0,0,0.000000,0.000000,0.000000,0.000000,0.000000,0,0,0,0,1.000000

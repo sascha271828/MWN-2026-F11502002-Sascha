@@ -1,4 +1,4 @@
-date=2026-12-11T15:17:29+08:00
+date=2026-12-11T19:02:32+08:00
 ns3=3.48
 channel_access_manager_md5=f762e6c0309a638162d05321a1bf9a5a
 profile=release
@@ -8,9 +8,10 @@ host=Linux 7.3.6-200.fc44.x86_64 x86_64, 8 cores, jobs=8
 seed=1
 measTime=30
 drainTime=1 (a4check, pcap: 0)
+program=/home/sascha/ns-allinone-3.48/ns-3.48/build/scratch/edca-xr/ns3.48-edca-xr-optimized
 extra=
 runs=1
 load=4.5
 warmup=1
 cfendMeasTime=1
-wall_time_s=5
+wall_time_s=1
