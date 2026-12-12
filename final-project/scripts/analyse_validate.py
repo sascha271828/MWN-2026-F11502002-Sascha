@@ -2,9 +2,11 @@
 mechanism is checked against a value that can be calculated by hand, before
 the factorial results are interpreted.
 
-  V1 pose alone            immediate access, access delay of one exchange
+  V1 pose alone            immediate access, access delay of one exchange;
+                           share of runs with locked pose phases
   V2 TXOP, one AC alone    frames per TXOP and throughput (incl. CF-End)
-  V3 pose vs AP, 1 STA     every collision is seen by both sides
+  V3 pose vs AP, 1 STA     every collision is seen by both sides (±1 per run
+                           at the window edges)
   V4 pose vs AP, 3 STAs    the difference to V3 is capture at the receiver
   V5 XR on AC_VI alone     TXOP saving per MSDU of an eye buffer pair (one stream)
 
@@ -15,6 +17,7 @@ import math
 import os
 
 import numpy as np
+from scipy import stats
 
 from fplib import RESULTS, mean_ci, read_raw, write_md
 from verify_xr import (EYES, FPS, HDR, N_STREAMS, OVERHEAD, PAYLOAD, mean_unit_size, t_data,
@@ -63,24 +66,62 @@ def main():
           "backoff. The wait for that boundary is uniform on [0, 9] µs (mean 4.5 µs, STD 2.6 µs).",
           "",
           f"Expected: packet delay {t_pose:.0f} + 4.5 = {t_pose + 4.5:.1f} µs, "
-          f"access delay (to the ACK) {exch:.0f} + 4.5 = {exch + 4.5:.1f} µs, jitter 2.6 µs.", "",
-          "| Run | Packet delay [µs] | Access delay [µs] | Jitter [µs] | 99 % access [µs] | ACK timeouts |",
-          "| ---: | ---: | ---: | ---: | ---: | ---: |"]
-    for r in pr:
-        L.append(f"| {r['run']} | {r['mean_delay_ms'] * 1e3:.1f} | {r['mean_access_ms'] * 1e3:.1f} | "
-                 f"{r['std_access_ms'] * 1e3:.1f} | {r['p99_access_ms'] * 1e3:.0f} | "
-                 f"{r['ack_timeouts']:.0f} |")
-    locked = [r["run"] for r in pr if r["p99_access_ms"] * 1e3 > exch + SLOT + 5]
+          f"access delay (to the ACK) {exch:.0f} + 4.5 = {exch + 4.5:.1f} µs, jitter 2.6 µs.", ""]
+    # A run matches if its 99 % access delay is at most one slot above the
+    # exchange. Otherwise the start phases of two stations are locked: they lie
+    # so close that the overlap repeats every 10 ms for the whole run, either
+    # with deferral only (no ACK timeouts) or with a collision every period.
+    match = [r for r in pr if r["p99_access_ms"] * 1e3 <= exch + SLOT + 5]
+    defer = [r for r in pr if r not in match and r["ack_timeouts"] == 0]
+    coll = [r for r in pr if r not in match and r["ack_timeouts"] > 0]
+    L += ["| Runs | Number | Packet delay [µs] | Access delay [µs] | Jitter [µs] | 99 % access [µs] "
+          "| ACK timeouts per packet |",
+          "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+          f"| Hand calculation | | {t_pose + 4.5:.1f} | {exch + 4.5:.1f} | 2.6 | "
+          f"≤ {exch + SLOT:.0f}, bin edge {5 * math.ceil((exch + SLOT) / 5):.0f} | 0 |"]
+
+    def per_pkt(r):
+        return r["ack_timeouts"] / (r["access_pkts"] + r["drop_retry"])
+    if match:
+        L.append(f"| Match | {len(match)} | {f(ci(match, 'mean_delay_ms', 1e3), 1)} | "
+                 f"{f(ci(match, 'mean_access_ms', 1e3), 1)} | {f(ci(match, 'std_access_ms', 1e3), 1)} | "
+                 f"{max(r['p99_access_ms'] for r in match) * 1e3:.0f} (max) | "
+                 f"{max(per_pkt(r) for r in match):.3f} (max) |")
+
+    def span(rr, key, scale, d):
+        lo, hi = min(r[key] * scale for r in rr), max(r[key] * scale for r in rr)
+        return f"{lo:.{d}f} to {hi:.{d}f}"
+    for name, rr in (("Locked, deferral", defer), ("Locked, collisions", coll)):
+        if rr:
+            L.append(f"| {name}: run {', '.join(str(r['run']) for r in rr)} | {len(rr)} | "
+                     f"{span(rr, 'mean_delay_ms', 1e3, 1)} | {span(rr, 'mean_access_ms', 1e3, 1)} | "
+                     f"{span(rr, 'std_access_ms', 1e3, 1)} | {span(rr, 'p99_access_ms', 1e3, 0)} | "
+                     + (f"{min(per_pkt(r) for r in rr):.2f} to {max(per_pkt(r) for r in rr):.2f} |"
+                        if max(per_pkt(r) for r in rr) > 0 else "0 |"))
+    # Probability that a run locks: a pair of stations locks if the second
+    # packet arrives while the first exchange or the AIFS after it is running.
+    # Window w = exchange + AIFS, phases uniform on the 10 ms period, 3 pairs.
+    aifs = SIFS + AIFSN["AC_VO"] * SLOT
+    w = exch + aifs
+    p_lock = 3 * 2 * w / 10000
+    n_lock = len(defer) + len(coll)
+    lo, hi = stats.beta.ppf(0.025, n_lock, len(pr) - n_lock + 1), stats.beta.ppf(
+        0.975, n_lock + 1, len(pr) - n_lock)
     L += ["",
-          "Runs that match the calculation have a 99 % access delay of at most one slot above "
-          f"{exch:.0f} µs. " + (
-              f"Run(s) {', '.join(map(str, locked))} do not: there the random start phases of two "
-              "stations lie less than one frame exchange apart. Both sources are strictly periodic "
-              "with the same period, so the overlap repeats every 10 ms for the whole run: one "
-              "station always finds the medium busy and has to back off (AIFS, backoff), but they "
-              "never start in the same slot, so there are no ACK timeouts. Real devices have "
-              "independent clocks and the phases would drift apart." if locked else
-              "All runs match."), ""]
+          "Matching runs: mean ± 95 % CI over these runs. Locked runs: range over these runs. The "
+          "99 % access delay is the upper edge of its 5 µs histogram bin. "
+          f"A run matches if its 99 % access delay is at most one slot above {exch:.0f} µs. In "
+          "the other runs the random start phases of two stations lie so close together that "
+          "the overlap repeats every 10 ms for the whole run, because both sources are strictly "
+          "periodic with the same period. If the second packet arrives during the exchange of "
+          "the first or the AIFS after it, its station defers (AIFS, backoff): higher access "
+          "delay, no ACK timeouts. If both packets reach the same slot boundary, the two "
+          "stations collide in every period. Real devices have independent clocks and the "
+          "phases would drift apart.", "",
+          f"Expected share of locked runs: a pair locks if its phases lie within "
+          f"w = {exch:.0f} + {aifs:.0f} = {w:.0f} µs (exchange + AIFS), 3 pairs, phases uniform on "
+          f"10 ms: P ≈ 3 · 2w / 10 ms = {100 * p_lock:.1f} %. Observed: {n_lock} of {len(pr)} "
+          f"runs ({100 * lo:.1f} to {100 * hi:.1f} %, 95 % Clopper Pearson interval).", ""]
 
     # ---------------------------------------------------------------- V2
     L += ["## V2 TXOP limit, one saturated AC alone", "",
@@ -128,7 +169,31 @@ def main():
         at = sum(r["ack_timeouts"] for r in ap_rows)
         mp = sum(r["access_pkts"] + r["drop_retry"] for r in sta)
         L.append(f"| {name} | {mp:.0f} | {st:.0f} | {at:.0f} | {st - at:.0f} | {st / mp:.3f} |")
-    L += ["", "Sums over all runs. V3 must show a difference of exactly zero.", ""]
+    # V3 per run: a timeout is counted when it fires inside the window. After a
+    # collision the station's timeout fires earlier than the AP's, by the
+    # difference of the two frame durations. A collision in that interval before
+    # the end of the window counts for the station only (+1), one in that
+    # interval before the start of the window for the AP only (-1).
+    sta = runs(rows, "pose-VO-1sta", "UL_POSE")
+    d_run = {r["run"]: r["ack_timeouts"] for r in sta}
+    for r in rows:
+        if r["tag"] == "pose-VO-1sta" and r["ac"] != "UL_POSE":
+            d_run[r["run"]] -= r["ack_timeouts"]
+    off = {k: v for k, v in sorted(d_run.items()) if v != 0}
+    dt = t_data(512) - t_pose  # us
+    meas = 30.0
+    edge = sum(r["ack_timeouts"] for r in sta) / meas * 2 * dt * 1e-6
+    L += ["", "Sums over all runs.", "",
+          "**V3 per run.** The difference must be zero, up to ±1 per run at the edges of the "
+          "measurement window: a timeout is counted when it fires inside the window, and after a "
+          f"collision the station's timeout fires {dt:.0f} µs before the AP's (pose frame "
+          f"{t_pose:.0f} µs, AP frame {t_data(512):.0f} µs). A collision in the last {dt:.0f} µs "
+          "of the window therefore counts for the station only (+1), one in the "
+          f"{dt:.0f} µs before the window for the AP only (−1). Expected number of such edge "
+          f"events over all runs: collision rate × 2 × {dt:.0f} µs = {edge:.1f}. Observed: "
+          f"{len(d_run) - len(off)} of {len(d_run)} runs with difference 0" + (
+              "; " + ", ".join(f"run {k}: {v:+.0f}" for k, v in off.items()) if off else "")
+          + ".", ""]
 
     # ---------------------------------------------------------------- V5
     load = 1.0  # one station, one stream: the same stream rate as 3 Mb/s per AC with 3 streams

@@ -4,7 +4,10 @@ on the 12 load points of Fig. 8 (scripts/run.sh factorial).
 
 Writes to <results>:
   summary.csv            mean and 95 % CI of every metric, per configuration, load, row
-  factorial.md           all tables (hypotheses H1 to H4, factor effects, checks)
+  factorial.md           all tables (hypotheses H1 to H4, factor effects, checks);
+                         differences classified against equivalence margins
+                         (relevant / negligible / undecided), with a sensitivity
+                         table at 0.5, 1 and 2 times the margins
   fig8_cells.png         throughput per AC, Poisson against XR, 2 x 2 grid (pose x TXOP)
   vi.png, vo.png         delay metrics of AC_VI and AC_VO, one column per TXOP level,
                          Poisson / XR (colour) x pose off / on (line style) in every panel
@@ -42,6 +45,52 @@ EFFECT_LOADS = (3.0, 6.0, 9.0, 30.0)
 OVERLOAD = (9.0, 12.0, 15.0, 18.0, 30.0)
 XTICKS = (1.5, 3, 4.5, 6, 9, 12, 18, 30)
 
+# Equivalence margins: the smallest difference that counts as relevant, fixed
+# per metric before reading the tables. Delays: 10 % of the 10 ms budget of the
+# XR frames [R1] and of the pose uplink (TR 26.926 cl. 5.9.2). Throughput: 1 % of
+# the about 13.5 Mb/s the channel delivers. Shares (frames within 10 ms, loss,
+# ACK timeouts per MPDU): 1 percentage point.
+MARGIN_DELAY, MARGIN_TPUT, MARGIN_SHARE = 1.0, 0.135, 0.01
+SENSITIVITY = (0.5, 1.0, 2.0)  # factors on the margins for the sensitivity table
+COUNTS = {}  # (table, factor) -> {class: count}, filled by mark()
+
+
+def margin(metric):
+    if metric == "throughput_mbps":
+        return MARGIN_TPUT
+    if metric.endswith("_ms"):
+        return MARGIN_DELAY
+    return MARGIN_SHARE
+
+
+def classify(m, h, delta):
+    """relevant: the 95 % CI lies entirely outside ±delta; negligible: entirely
+    inside (equivalence, TOST); undecided: it overlaps a margin."""
+    if math.isnan(m) or math.isnan(h):
+        return "undecided"
+    if abs(m) - h > delta:
+        return "relevant"
+    if abs(m) + h < delta:
+        return "negligible"
+    return "undecided"
+
+
+def mark(s, m, h, metric, table):
+    """Format a difference by its class at the margin, count the classes at the
+    sensitivity factors: **relevant**, negligible, *undecided*."""
+    for f in SENSITIVITY:
+        c = COUNTS.setdefault((table, f), {"relevant": 0, "negligible": 0, "undecided": 0})
+        c[classify(m, h, f * margin(metric))] += 1
+    cls = classify(m, h, margin(metric))
+    return {"relevant": f"**{s}**", "negligible": s, "undecided": f"*{s}*"}[cls]
+
+
+LEGEND = ("95 % CI. Each difference is classified against an equivalence margin δ "
+          f"(delays {MARGIN_DELAY:g} ms, throughput {MARGIN_TPUT:g} Mb/s, shares, loss and "
+          f"timeouts per MPDU {MARGIN_SHARE:g}): **bold** relevant (the interval lies entirely "
+          "outside ±δ), plain negligible (entirely inside ±δ), *italic* undecided (it overlaps "
+          "±δ). See the section \"Margins\" at the end.")
+
 
 # ---------------------------------------------------------------- tables
 
@@ -72,7 +121,7 @@ def cell_cfg(vi, cell):
 def table_h1(idx, rows):
     """Throughput difference XR minus Poisson per AC, per cell (paired)"""
     out = ["## H1 Throughput: XR minus Poisson [Mb/s]", "",
-           "Paired by run number, 95 % CI. **Bold**: the interval excludes zero.", ""]
+           "Paired by run number. " + LEGEND, ""]
     for cell in CELLS:
         out += [f"### {CELL_TITLE[cell]}", "",
                 "| Load per AC | " + " | ".join(ACS) + " | Total |",
@@ -84,8 +133,7 @@ def table_h1(idx, rows):
                 m, h = paired_diff(idx, cell_cfg("xr", cell), cell_cfg("poisson", cell), load, ac,
                                    "throughput_mbps")
                 tot += 0 if math.isnan(m) else m
-                s = fmt(m, h)
-                cells.append(f"**{s}**" if not math.isnan(h) and abs(m) > h else s)
+                cells.append(mark(fmt(m, h), m, h, "throughput_mbps", "H1"))
             out.append(f"| {load:g} | " + " | ".join(cells) + f" | {tot:+.3f} |")
         out.append("")
     return out
@@ -117,7 +165,7 @@ def table_vi(idx, rows):
 
 def table_vo_pose(idx, rows):
     out = ["## H3 AC_VO and the uplink pose stream", "",
-           "Difference XR minus Poisson, paired, 95 % CI. **Bold**: the interval excludes zero.", ""]
+           "Difference XR minus Poisson, paired by run number. " + LEGEND, ""]
     metrics = [("AC_VO", "mean_delay_ms", "AC_VO mean delay [ms]"),
                ("AC_VO", "p99_delay_ms", "AC_VO 99 % delay [ms]"),
                ("UL_POSE", "mean_delay_ms", "Pose mean delay [ms]"),
@@ -133,8 +181,7 @@ def table_vo_pose(idx, rows):
             vals = []
             for ac, k, _ in ms:
                 m, h = paired_diff(idx, cell_cfg("xr", cell), cell_cfg("poisson", cell), load, ac, k)
-                s = fmt(m, h, 4 if k == "pkt_loss" else 3)
-                vals.append(f"**{s}**" if not math.isnan(h) and abs(m) > h else s)
+                vals.append(mark(fmt(m, h, 4 if k == "pkt_loss" else 3), m, h, k, "H3"))
             out.append(f"| {load:g} | " + " | ".join(vals) + " |")
         out.append("")
     out += ["### Absolute values of the pose stream", "",
@@ -227,7 +274,7 @@ def table_effects(idx, rows):
            "2³ design, paired by run. Main effect: change when the factor goes from its first "
            "to its second level (Poisson → XR, pose off → on, TXOP 0 → default), averaged over "
            "the levels of the two other factors. Interaction A x B: how much the effect of A "
-           "changes when B goes to its second level. 95 % CI, **bold** if it excludes zero.", ""]
+           "changes when B goes to its second level. " + LEGEND, ""]
     for load in [x for x in loads(rows) if x in EFFECT_LOADS]:
         out += [f"### {load:g} Mb/s per AC", "",
                 "| Metric | " + " | ".join(names) + " |", "| :--- |" + " ---: |" * len(names)]
@@ -241,10 +288,32 @@ def table_effects(idx, rows):
                     vals.append("")
                     continue
                 m, _, h = e[n]
-                s = fmt(m, h, d)
-                vals.append(f"**{s}**" if not math.isnan(h) and abs(m) > h else s)
+                vals.append(mark(fmt(m, h, d), m, h, k, "Factor effects"))
             out.append(f"| {title} | " + " | ".join(vals) + " |")
         out.append("")
+    return out
+
+
+def table_margins():
+    out = ["## Margins", "",
+           "With many runs almost every difference between two configurations excludes zero, "
+           "so a test against zero says more about the number of runs than about the network, "
+           "and it cannot show that something does not change. The differences are therefore "
+           "classified against an equivalence margin δ per metric, fixed before reading the "
+           "tables (equivalence test, two one sided tests; with the 95 % instead of the 90 % "
+           "interval the test is conservative).", "",
+           "| Metric | δ | Reason |", "| :--- | ---: | :--- |",
+           f"| Delays (mean, 99 %, all ACs and pose) | {MARGIN_DELAY:g} ms | 10 % of the 10 ms "
+           "budget of the XR frames [R1] and of the pose uplink (TR 26.926 cl. 5.9.2) |",
+           f"| Throughput | {MARGIN_TPUT:g} Mb/s | 1 % of the about 13.5 Mb/s the channel delivers |",
+           f"| Frames within 10 ms, loss, ACK timeouts per MPDU | {MARGIN_SHARE:g} | "
+           "1 percentage point |", "",
+           "Sensitivity: number of differences per class with the margins scaled by the factor.",
+           "", "| Table | Factor | Relevant | Negligible | Undecided |",
+           "| :--- | ---: | ---: | ---: | ---: |"]
+    for (table, f), c in sorted(COUNTS.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        out.append(f"| {table} | {f:g} δ | {c['relevant']} | {c['negligible']} | {c['undecided']} |")
+    out.append("")
     return out
 
 
@@ -441,6 +510,7 @@ def main():
     lines += table_vo_pose(idx, rows)
     lines += table_h4(idx, rows)
     lines += table_effects(idx, rows)
+    lines += table_margins()
     write_md(os.path.join(args.results, "factorial.md"), "Final project: factorial results", lines)
 
     fig_fig8(idx, rows, os.path.join(args.results, "fig8_cells.png"))

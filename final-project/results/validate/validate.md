@@ -1,6 +1,6 @@
 # Validation of the modification
 
-Runs per case: 5, 30 s each, mean ± 95 % CI over the runs. Frame times as in the A4 study note: slot 9 µs, SIFS 16 µs, ACK 28 µs, DATA of a 512 byte MSDU 204 µs, all at 24 Mb/s.
+Runs per case: 100, 30 s each, mean ± 95 % CI over the runs. Frame times as in the A4 study note: slot 9 µs, SIFS 16 µs, ACK 28 µs, DATA of a 512 byte MSDU 204 µs, all at 24 Mb/s.
 
 ## V1 Pose alone: immediate access
 
@@ -8,15 +8,16 @@ A pose MSDU of 60 + 36 = 96 byte lasts 64 µs. The stations send every 10 ms, so
 
 Expected: packet delay 64 + 4.5 = 68.5 µs, access delay (to the ACK) 108 + 4.5 = 112.5 µs, jitter 2.6 µs.
 
-| Run | Packet delay [µs] | Access delay [µs] | Jitter [µs] | 99 % access [µs] | ACK timeouts |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 111.7 | 155.8 | 61.5 | 260 | 0 |
-| 2 | 68.5 | 112.5 | 2.6 | 120 | 0 |
-| 3 | 68.5 | 112.5 | 2.6 | 120 | 0 |
-| 4 | 68.5 | 112.5 | 2.6 | 120 | 0 |
-| 5 | 68.5 | 112.5 | 2.6 | 120 | 0 |
+| Runs | Number | Packet delay [µs] | Access delay [µs] | Jitter [µs] | 99 % access [µs] | ACK timeouts per packet |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hand calculation | | 68.5 | 112.5 | 2.6 | ≤ 117, bin edge 120 | 0 |
+| Match | 92 | 68.5 ± 0.0 | 112.5 ± 0.0 | 2.6 ± 0.0 | 120 (max) | 0.000 (max) |
+| Locked, deferral: run 1, 70, 75, 78, 79 | 5 | 91.5 to 111.7 | 135.5 to 155.8 | 33.1 to 61.5 | 200 to 260 | 0 |
+| Locked, collisions: run 25, 48, 66 | 3 | 206.3 to 212.8 | 250.3 to 256.9 | 145.7 to 149.2 | 635 to 640 | 0.54 to 0.57 |
 
-Runs that match the calculation have a 99 % access delay of at most one slot above 108 µs. Run(s) 1 do not: there the random start phases of two stations lie less than one frame exchange apart. Both sources are strictly periodic with the same period, so the overlap repeats every 10 ms for the whole run: one station always finds the medium busy and has to back off (AIFS, backoff), but they never start in the same slot, so there are no ACK timeouts. Real devices have independent clocks and the phases would drift apart.
+Matching runs: mean ± 95 % CI over these runs. Locked runs: range over these runs. The 99 % access delay is the upper edge of its 5 µs histogram bin. A run matches if its 99 % access delay is at most one slot above 108 µs. In the other runs the random start phases of two stations lie so close together that the overlap repeats every 10 ms for the whole run, because both sources are strictly periodic with the same period. If the second packet arrives during the exchange of the first or the AIFS after it, its station defers (AIFS, backoff): higher access delay, no ACK timeouts. If both packets reach the same slot boundary, the two stations collide in every period. Real devices have independent clocks and the phases would drift apart.
+
+Expected share of locked runs: a pair locks if its phases lie within w = 108 + 34 = 142 µs (exchange + AIFS), 3 pairs, phases uniform on 10 ms: P ≈ 3 · 2w / 10 ms = 8.5 %. Observed: 8 of 100 runs (3.5 to 15.2 %, 95 % Clopper Pearson interval).
 
 ## V2 TXOP limit, one saturated AC alone
 
@@ -26,8 +27,8 @@ $$T_{TXOP} = AIFS + \frac{CW_{min}}{2}\sigma + n \cdot T_{DATA} + (2n - 1) \cdot
 
 | AC | TXOP limit [µs] | n | T_TXOP [µs] | S hand [Mb/s] | S ns-3 [Mb/s] | Access hand [µs] | Access ns-3 [µs] |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| AC_VO | 2080 | 7 | 1947.5 | 14.722 | 14.721 ± 0.001 | 278.2 | 278.3 ± 0.0 |
-| AC_VI | 4096 | 15 | 4077.5 | 15.068 | 15.066 ± 0.001 | 271.8 | 271.9 ± 0.0 |
+| AC_VO | 2080 | 7 | 1947.5 | 14.722 | 14.721 ± 0.000 | 278.2 | 278.2 ± 0.0 |
+| AC_VI | 4096 | 15 | 4077.5 | 15.068 | 15.066 ± 0.000 | 271.8 | 271.9 ± 0.0 |
 
 Without the CF-End the calculation would give 15.26 (AC_VO) and 15.32 Mb/s (AC_VI), 3.6 % and 1.7 % above ns-3.
 
@@ -37,11 +38,13 @@ A pose frame and an AP frame that start in the same slot collide. On the error f
 
 | Case | Pose MPDUs | Station ACK timeouts | AP ACK timeouts | Difference (captured) | Timeouts per pose MPDU |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| V3: 1 station | 15000 | 5614 | 5614 | 0 | 0.374 |
-| V4: 3 stations | 45000 | 20623 | 13914 | 6709 | 0.458 |
-| 3 stations, all 4 ACs saturated | 45000 | 29872 | 20402 | 9470 | 0.664 |
+| V3: 1 station | 299999 | 110898 | 110896 | 2 | 0.370 |
+| V4: 3 stations | 899994 | 404556 | 275905 | 128651 | 0.450 |
+| 3 stations, all 4 ACs saturated | 899995 | 589765 | 407539 | 182226 | 0.655 |
 
-Sums over all runs. V3 must show a difference of exactly zero.
+Sums over all runs.
+
+**V3 per run.** The difference must be zero, up to ±1 per run at the edges of the measurement window: a timeout is counted when it fires inside the window, and after a collision the station's timeout fires 140 µs before the AP's (pose frame 64 µs, AP frame 204 µs). A collision in the last 140 µs of the window therefore counts for the station only (+1), one in the 140 µs before the window for the AP only (−1). Expected number of such edge events over all runs: collision rate × 2 × 140 µs = 1.0. Observed: 98 of 100 runs with difference 0; run 91: +1, run 94: +1.
 
 ## V5 XR on AC_VI alone: what the TXOP saves
 
@@ -49,7 +52,7 @@ One station, AC_VI carries one XR stream of 1 Mb/s (mean eye buffer 951 byte, 2.
 
 | Metric [µs] | TXOP 0 | TXOP default | Difference (paired) | Hand calculation of the difference |
 | :--- | ---: | ---: | ---: | ---: |
-| Mean packet delay | 778.6 ± 1.9 | 677.2 ± 1.7 | 101.4 ± 0.3 | 101.2 |
-| Mean frame (eye buffer) delay | 949.5 ± 2.7 | 813.6 ± 2.5 | 135.9 ± 0.4 | 135.7 |
+| Mean packet delay | 778.6 ± 0.4 | 677.4 ± 0.3 | 101.2 ± 0.1 | 101.2 |
+| Mean frame (eye buffer) delay | 949.8 ± 0.6 | 814.1 ± 0.4 | 135.7 ± 0.2 | 135.7 |
 
 With a single stream there is no other traffic: the first MSDU of a pair gets immediate access in both cases (V1), so it cancels in the difference.
