@@ -39,7 +39,10 @@ Metrics from A3: throughput, packet delay, MAC access delay and jitter per AC, f
 **Evidence that the simulation is right.** With the default factors the program reproduces the A4 results bit for bit. New mechanisms are checked against hand calculations (section 6.5): the pose stream alone, the TXOP of one saturated AC (which revealed a CF-End frame that ns-3 sends to end a TXOP), collisions between pose and AP frames, and the TXOP saving for one XR stream. All agree within the confidence interval; the only deviations are explained (pose sources with locked phases in 8 of 100 runs, and timeouts counted at the edge of the measurement window).
 
 **Results.** See [section 7](#7-results)
-TODO: write short summary
+EDCA works even under diffrent traffic models with the given paramteres from the Mangold et al. [P1] paper.
+Interestingly changig the parameters, in particular using TXOP limit $\neq 0$, affects the aritime distribution in saturation when diffrent traffic models are used between the categories.
+Furthermore, because internal colissions can be resolved they do not have an significant effect on the througput, while external colissions reduce the overall throuhput while only affecting the EDCA traffic distribution ratios slightly.
+
 
 ## 1 Problem and motivation
 
@@ -69,7 +72,7 @@ The final project therefore adds the two things that the A4 scenario lacks: real
 
 **XR over Wi-Fi.** Lecci et al. implemented a bursty VR traffic framework in ns-3 [R2] and used it to simulate VR streams over a Wi-Fi link, reporting statistics of fully received frames rather than single fragments [R3], the same frame level view as the frame delay here. Carrascosa-Zamacois et al. [R4] evaluate Wi-Fi 7 multi-link operation for XR, cite a multi-user VR study in which standard EDCA prioritisation was not enough for the delay and loss requirements, and point out that the uplink delay is harder to control by the AP than the downlink.
 
-**Gap.** These works evaluate XR over modern Wi-Fi as a whole (aggregation, wide channels, real traces). None of them isolates what the arrival process alone does to EDCA prioritisation, at the same mean load, against a known baseline. That is what the factorial design on the Fig. 8 axis does, with the price of a deliberately old and simple PHY (section 8).
+**Gap.** These works evaluate XR over modern Wi-Fi as a whole (aggregation, wide channels, real traces). None of them isolates what the arrival process alone does to EDCA prioritisation, at the same mean load, against a known baseline. That is what the factorial design on the Fig. 8 axis does, with the price of a deliberately old and simple PHY.
 
 
 ## 3 System model
@@ -240,7 +243,7 @@ for the mean eye buffer size $M$ by numerical integration and bisection (for exa
 | Mean MSDU size (Poisson: 512 byte) | 362 | 459 | 501 |
 | Airtime per offered bit, XR / Poisson (frame exchange, AIFS, mean backoff) | 1.19 | 1.05 | 1.01 |
 
-At low load XR needs up to 19 % more airtime for the same MSDU load. This is part of what real XR traffic does to a Wi-Fi MAC, but it is not burstiness, so the results separate the two where possible (section 7).
+At low load XR needs up to 19 % more airtime for the same MSDU load. This is part of what real XR traffic does to a Wi-Fi MAC, but it is not burstiness, so the results separate the two where possible.
 
 ### 6.2 Uplink pose stream
 
@@ -436,7 +439,6 @@ The interesting effects come from the interplay with the TXOP limit. With the de
 
 The XR source follows the TR 26.926 model and offers the same MSDU load as the Poisson source; the final project program reproduces A4 bit for bit (also on the optimized build used for the factorial, 7200 of 7200 values); and the new mechanisms (immediate access, TXOP with CF-End, collisions and capture, TXOP saving for one XR stream) agree with hand calculations. The comparison carries one known confound: at the same MSDU load the packetised XR stream needs more MSDUs than the Poisson stream (40 % more at 1.5 Mb/s, 20 % at 4.5 Mb/s).
 
-**Outlook.** A shorter TXOP limit for AC_VI (for example one eye buffer, about 2 ms), or the pose stream on its own higher priority, would show whether the trade-off can be shifted; a modern PHY with aggregation would remove most of the per MSDU cost that drives H1.
 
 
 ## References
