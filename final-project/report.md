@@ -23,7 +23,6 @@
     - [7.7 Verdict](#77-verdict)
   - [8 Limitations](#8-limitations)
   - [9 Conclusion](#9-conclusion)
-  - [10 Reviewer questions](#10-reviewer-questions)
   - [References](#references)
   - [Appendix: files](#appendix-files)
 
@@ -445,7 +444,7 @@ The interesting effects come from the interplay with the TXOP limit. With the de
 The XR source follows the TR 26.926 model and offers the same MSDU load as the Poisson source; the final project program reproduces A4 bit for bit (also on the optimized build used for the factorial, 7200 of 7200 values); and the new mechanisms (immediate access, TXOP with CF-End, collisions and capture, TXOP saving for one XR stream) agree with hand calculations. The comparison carries one known confound: at the same MSDU load the packetised XR stream needs more MSDUs than the Poisson stream (40 % more at 1.5 Mb/s, 20 % at 4.5 Mb/s).
 
 
-
+<!--
 ## 10 Reviewer questions
 
 *To be completed on 21 December with the two questions of the assigned reviewers.*
@@ -457,6 +456,7 @@ Answer: …
 **Question 2** (reviewer B, slide …): …
 
 Answer: …
+-->
 
 
 ## References
