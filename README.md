@@ -80,10 +80,10 @@ have an LLM review it, and commit the feedback.
 
 - [Assignment Information](https://github.com/bmw-ece-ntust/multimedia-wireless-network?tab=readme-ov-file#final-project--your-modification)
 - Submissions:
-  - [ ] [Final Report](final-project/report.md) — problem, related work, system model, ns-3 setup, baseline, your modification, results, limitations
-  - [ ] [Flowchart](final-project/report.md#4-ns-3-setup) + [source code ns-3](final-project/src/edca-xr/), [analysis scripts](final-project/scripts/)
-  - [ ] [Results vs. baseline](final-project/report.md#7-results) — [all tables](final-project/results/factorial/factorial.md), [validation](final-project/results/validate/validate.md)
-  - [ ] [Rehearsal Presentation](path to recording + LLM feedback)  
+  - [x] [Final Report](final-project/report.md) ([claim-sheet](final-project/claim-sheet.md)) — problem, related work, system model, ns-3 setup, baseline, your modification, results, limitations
+  - [x] [Flowchart](final-project/report.md#4-ns-3-setup) + [source code ns-3](final-project/src/edca-xr/), [analysis scripts](final-project/scripts/)
+  - [x] [Results vs. baseline](final-project/report.md#7-results) — [all tables](final-project/results/factorial/factorial.md), [validation](final-project/results/validate/validate.md)
+  - [ ] [Slides](final-project/slides/1_Sascha_EDCA_under_XR_Traffic.pdf) — [Rehearsal Presentation](), [Feedback](final-project/feedback.md)
   - [ ] Peer Review (during class)
 
 

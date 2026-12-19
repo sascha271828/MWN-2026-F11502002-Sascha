@@ -23,6 +23,7 @@
     - [7.7 Verdict](#77-verdict)
   - [8 Limitations](#8-limitations)
   - [9 Conclusion](#9-conclusion)
+  - [10 Reviewer questions](#10-reviewer-questions)
   - [References](#references)
   - [Appendix: files](#appendix-files)
 
@@ -38,10 +39,11 @@ Metrics from A3: throughput, packet delay, MAC access delay and jitter per AC, f
 
 **Evidence that the simulation is right.** With the default factors the program reproduces the A4 results bit for bit. New mechanisms are checked against hand calculations (section 6.5): the pose stream alone, the TXOP of one saturated AC (which revealed a CF-End frame that ns-3 sends to end a TXOP), collisions between pose and AP frames, and the TXOP saving for one XR stream. All agree within the confidence interval; the only deviations are explained (pose sources with locked phases in 8 of 100 runs, and timeouts counted at the edge of the measurement window).
 
-**Results.** See [section 7](#7-results)
-EDCA works even under diffrent traffic models with the given paramteres from the Mangold et al. [P1] paper.
-Interestingly changig the parameters, in particular using TXOP limit $\neq 0$, affects the aritime distribution in saturation when diffrent traffic models are used between the categories.
-Furthermore, because internal colissions can be resolved they do not have an significant effect on the througput, while external colissions reduce the overall throuhput while only affecting the EDCA traffic distribution ratios slightly.
+**Results** ([section 7](#7-results)).
+- EDCA prioritises in the same way under both traffic models with the parameters of Mangold et al. [P1]: the ACs lose throughput in the same order and at the same loads as in Fig. 8 (7.1).
+- The XR stream pays for its bursts itself: with TXOP 0 and below saturation its 99 % packet delay about doubles (2.2 to 4.8 ms at 3 Mb/s per AC), because the MSDUs of an eye buffer arrive together and queue behind each other; at 6 Mb/s only 33 % instead of 74 % of the frames arrive within 10 ms (7.2).
+- Changing the parameters has a larger effect than changing the traffic model: with the default TXOP limit AC_VI nearly doubles its share at overload, at the cost of AC_VO, under both traffic models (7.1).
+- The uplink pose stream causes collisions with the downlink frames: although it offers only 0.23 Mb/s, it takes about 1 Mb/s (TXOP 0) to 1.75 Mb/s (default TXOP) from AC_VO at overload (7.1, 7.3).
 
 
 ## 1 Problem and motivation
@@ -176,7 +178,7 @@ flowchart TD
   S7 --> A4
 ```
 
-switching to an optimized build profile allows the runs to be completed faster 
+Switching to the optimized build profile makes the runs considerably faster:
 
 ```
 cd ~/ns-allinone-3.48/ns-3.48
@@ -190,13 +192,16 @@ ln -s ~/projects/MWN-2026-F11502002-Sascha/final-project/src/edca-xr \
   ~/ns-allinone-3.48/ns-3.48/scratch/edca-xr
 cd final-project
 ./scripts/run.sh smoke                  # all 8 configurations, 3 loads, 2 s: code paths run
-./scripts/run.sh all                    # validate, traffic, a4check, pcap, factorial, cfend
+./scripts/run.sh all                    # validate, traffic, a4check, pcap, cfend, example, factorial
 python scripts/check_a4.py              # results/a4check/a4check.md, must say identical
 python scripts/verify_xr.py             # results/traffic/traffic.md
 python scripts/count_cfend.py           # results/cfend/cfend.md 
 python scripts/analyse_validate.py      # results/validate/validate.md
 python scripts/analyse_factorial.py     # results/factorial/
+python scripts/slide_figures.py         # slides/figures/ (presentation, needs results/example/)
 ```
+
+[REPRODUCE.md](REPRODUCE.md) lists for every figure and table the script, command, input and seeds.
 
 
 `run.sh` refuses to run on an ns-3 with the A4 legacy countdown patch applied. All experiments together (9600 factorial and 800 validation runs) took 18 h 55 min on 8 cores; the run number is the outer loop, so an interrupted sweep has the same runs at every point and continues where it stopped.
@@ -339,7 +344,7 @@ The PCAP traces of `run.sh cfend` at 4.5 Mb/s ([results/cfend/cfend.md](results/
 | 3 | default | 0.52 / 1.03 | 1.71 / 2.57 | 0.44 / 0.28 |
 | 4.5 | default | 0.72 / 1.63 | 2.59 / 4.65 | 0.47 / 0.30 |
 
-The mean delay rises by a factor of 2.0 to 2.8 with TXOP 0 and 1.6 to 2.3 with the default TXOP, the 99 % delay by 1.8 to 2.2 and 1.3 to 1.8. In absolute terms the increase is small against the 10 ms budget at light load: at 1.5 Mb/s it stays below the 1 ms margin (mean +0.31 ms, 99 % +0.86 ms with TXOP 0). It is relevant at the 99 % level from 3 Mb/s on with TXOP 0 (+2.6 ms) and at 4.5 Mb/s with the default TXOP (+2.1 ms); the mean delay passes the margin only at 4.5 Mb/s with TXOP 0 (+2.1 ms; at 3 Mb/s +1.02 ± 0.03 ms is undecided). The access delay of XR is lower in every case (shorter partial MSDUs, and with the default TXOP no AIFS and backoff inside a TXOP). The extra delay of XR is therefore queueing: the 2 × 4 to 7 MSDUs of an eye buffer pair arrive at once and wait for each other. The eye buffer (frame) delay is a little above the packet delay of XR (3.85 against 3.23 ms at 4.5 Mb/s, TXOP 0), because a frame waits for its last MSDU. With the pose stream the numbers are similar.
+The mean delay rises by a factor of 2.0 to 2.8 with TXOP 0 and 1.6 to 2.3 with the default TXOP, the 99 % delay by 1.8 to 2.2 and 1.3 to 1.8. In absolute terms the increase is small against the 10 ms budget at light load: at 1.5 Mb/s it stays below the 1 ms margin (mean +0.31 ms, 99 % +0.86 ms with TXOP 0). It is relevant at the 99 % level from 3 Mb/s on with TXOP 0 (+2.6 ms) and at 4.5 Mb/s with the default TXOP (+2.1 ms); the mean delay passes the margin only at 4.5 Mb/s with TXOP 0 (+2.1 ms; at 3 Mb/s +1.02 ± 0.03 ms is undecided). The access delay of XR is lower in every case (shorter partial MSDUs, and with the default TXOP no AIFS and backoff inside a TXOP). The extra delay of XR is therefore queueing: the 2 × 1.4 to 3.5 MSDUs of an eye buffer pair (1.5 to 4.5 Mb/s) arrive at once and wait for each other. At 3 Mb/s with TXOP 0 the waiting in the queue (mean packet delay + SIFS + ACK − mean access delay) is 0.16 ms for Poisson and 1.21 ms for XR, while the access delay is 0.46 and 0.42 ms. The AP trace of `run.sh example` (3 Mb/s, TXOP 0, pose off, run 1) shows it MSDU by MSDU: over the 90 frame instants of 0.5 s, the MSDU at position 1, 2, 3, 4, 5 of a burst waits on average 0.58, 1.08, 1.50, 1.89, 2.36 ms before it is sent, about 0.45 ms per position, against 0.37 ms for a Poisson MSDU ([slides/figures/](slides/figures/), `b_trace_position.png` and `s5_example.png`). The eye buffer (frame) delay is a little above the packet delay of XR (3.85 against 3.23 ms at 4.5 Mb/s, TXOP 0), because a frame waits for its last MSDU. With the pose stream the numbers are similar.
 
 **The knee moves.** Up to 4.5 Mb/s every configuration delivers at least 96.9 % of the eye buffers within 10 ms. At 6 Mb/s the configurations separate: with TXOP 0 and pose off 74 % of the Poisson frames but only 33 % of the XR eye buffers arrive within 10 ms, with the pose stream neither model meets the budget (AC_VI is already in overload, delay 265 to 315 ms), and with the default TXOP 98 to 100 % (Poisson) and 94.8 to 99.3 % (XR) do. From 7.5 Mb/s on at most 1 % of the frames arrive within 10 ms in any configuration. The default TXOP thus moves the knee of AC_VI from about 5 to about 7 Mb/s, and the pose stream moves it down by about 1 Mb/s with TXOP 0.
 
@@ -381,7 +386,7 @@ Loss of AC_VI with XR (table "H4"); with Poisson the packet and the frame loss a
 
 The eye buffer loss is higher than the packet loss everywhere, but much less than independent packet losses would give. At 9 Mb/s an eye buffer has about 6.6 MSDUs; with a packet loss of 0.54 and independent losses it would arrive complete with probability $0.46^{6.6} \approx 0.006$, a loss of 99 %, against 71 % measured. The losses are clustered: the MSDUs of one eye buffer sit next to each other in the AP queue and are dropped together, by the full queue (tail drop) or by the lifetime.
 
-H4: **confirmed**, with a ratio of 1.1 to 1.3 instead of "much higher". In overload the question is anyway academic: from 7.5 Mb/s on no eye buffer arrives within 10 ms.
+H4: **confirmed**, with a ratio of 1.1 to 1.3 instead of "much higher". As worded, H4 can hardly fail in overload: a frame loss cannot exceed 1, so with packet losses of 0.37 to 0.91 the ratio is bounded by 1.1 to 2.7 in the table above. The effect of the bursts shows more clearly in the transition region, through the frames within 10 ms (7.2). In overload the question is anyway academic: from 7.5 Mb/s on no eye buffer arrives within 10 ms.
 
 ### 7.5 H5 and the factor effects
 
@@ -441,6 +446,19 @@ The XR source follows the TR 26.926 model and offers the same MSDU load as the P
 
 
 
+## 10 Reviewer questions
+
+*To be completed on 21 December with the two questions of the assigned reviewers.*
+
+**Question 1** (reviewer A, slide …): …
+
+Answer: …
+
+**Question 2** (reviewer B, slide …): …
+
+Answer: …
+
+
 ## References
 
 [P1] S. Mangold, S. Choi, G. R. Hiertz, O. Klein and B. Walke, "Analysis of IEEE 802.11e for QoS support in wireless LANs," *IEEE Wireless Communications*, vol. 10, no. 6, pp. 40-50, Dec. 2003, doi: 10.1109/MWC.2003.1265851.
@@ -482,3 +500,8 @@ IEEE Std 802.11-2020, Table 9-155 (default EDCA parameter set, TXOP limits) and 
 | [results/factorial/](results/factorial/) | Main results |
 | [scripts/count_cfend.py](scripts/count_cfend.py) | TXOPs and CF-End frames per AC from the `cfend` traces |
 | [results/cfend/](results/cfend/) | AP traces at 4.5 Mb/s: Poisson and XR, TXOP 0 and default (`cfend.md`) |
+| [results/example/](results/example/) | AP traces at 3 Mb/s, TXOP 0, pose off: Poisson and XR, run 1 (worked example of the presentation) |
+| [scripts/slide_figures.py](scripts/slide_figures.py) | Figures of the presentation and the table of every number on the slides |
+| [slides/](slides/) | Slides (`1_Sascha_EDCA_under_XR_Traffic.pptx`), speaker guide (`SLIDES.md`), figures (`figures/`, `numbers.md`) |
+| [claim-sheet.md](claim-sheet.md) | One page claim sheet of the presentation |
+| [REPRODUCE.md](REPRODUCE.md) | Scripts, commands, inputs and seeds of every figure |
