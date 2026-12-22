@@ -84,7 +84,7 @@ have an LLM review it, and commit the feedback.
   - [x] [Flowchart](final-project/report.md#4-ns-3-setup) + [source code ns-3](final-project/src/edca-xr/), [analysis scripts](final-project/scripts/)
   - [x] [Results vs. baseline](final-project/report.md#7-results) — [all tables](final-project/results/factorial/factorial.md), [validation](final-project/results/validate/validate.md)
   - [x] [Slides](final-project/slides/1_Sascha_EDCA_under_XR_Traffic.pdf) — [Rehearsal Presentation](https://drive.google.com/file/d/1Ei5JWOGIsSaY8Ox7RGPnaFdxkugjT-Pw/view?usp=sharing), [Feedback](final-project/feedback.md)
-  - [ ] Peer Review (during class)
+  - [x] Peer Review (during class)
 
 
 ## Other Ressources
